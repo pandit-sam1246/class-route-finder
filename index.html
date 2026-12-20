@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Class route finder - KIIT SCSE Blocks A &amp; B</title>
+<style>
+  :root {
+    --ink: #eef1ff;
+    --muted: #98a3d6;
+    --navy: #02030f;
+    --indigo: #080a26;
+    --purple: #7c3aed;
+    --purple-soft: #b892ff;
+    --blue: #3563e9;
+    --blue-soft: #8fb0ff;
+    --glass: rgba(255, 255, 255, 0.05);
+    --glass-strong: rgba(255, 255, 255, 0.09);
+    --glass-line: rgba(255, 255, 255, 0.14);
+    --corridor: #171c4a;
+    --route: #b18cff;
+    --danger: #ff9bb0;
+    --font: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: linear-gradient(135deg, var(--navy) 0%, var(--indigo) 55%, #140a3a 100%) fixed;
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 16px;
+    line-height: 1.45;
+  }
+  /* soft colour glows behind the glass */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 12% 18%, rgba(37, 70, 200, 0.28), transparent 38%),
+      radial-gradient(circle at 88% 12%, rgba(110, 50, 220, 0.28), transparent 36%),
+      radial-gradient(circle at 70% 90%, rgba(60, 50, 180, 0.24), transparent 40%),
+      radial-gradient(circle at 8% 88%, rgba(90, 30, 190, 0.20), transparent 34%);
+  }
+  .app {
+    position: relative;
+    z-index: 1;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 20px;
+    display: grid;
+    grid-template-columns: minmax(300px, 390px) minmax(0, 1fr);
+    grid-template-areas:
+      "head head"
+      "form map"
+      "steps map";
+    gap: 18px 24px;
+    align-items: start;
+  }
+  header { grid-area: head; }
+  h1 {
+    margin: 0;
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    background: linear-gradient(90deg, var(--blue-soft), var(--purple-soft));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .panel {
+    background: var(--glass);
+    border: 1px solid var(--glass-line);
+    border-radius: 20px;
+    padding: 18px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    backdrop-filter: blur(20px) saturate(150%);
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .panel { background: rgba(12, 12, 44, 0.92); }
+  }
+
+  /* ---------- form ---------- */
+  #routeForm { grid-area: form; display: grid; gap: 10px; }
+  label { display: grid; gap: 5px; font-weight: 600; color: var(--muted); font-size: 0.92rem; }
+  input {
+    font: inherit; font-size: 1.5rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    padding: 9px 14px; border: 1px solid var(--glass-line); border-radius: 14px; color: var(--ink);
+    background: rgba(255, 255, 255, 0.07); width: 100%;
+    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.25);
+  }
+  input::placeholder { color: rgba(200, 210, 255, 0.4); font-weight: 500; letter-spacing: 0.02em; text-transform: none; }
+  input:focus { outline: none; border-color: var(--blue-soft); box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.35), inset 0 2px 8px rgba(0, 0, 0, 0.25); }
+  button:focus-visible { outline: 3px solid var(--route); outline-offset: 2px; }
+  .swap-row { display: flex; justify-content: center; margin: -4px 0; }
+  #swap {
+    width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--glass-line); background: var(--glass-strong);
+    color: var(--blue-soft); cursor: pointer; display: grid; place-items: center;
+  }
+  #swap:hover { background: rgba(255, 255, 255, 0.22); color: #fff; }
+  .go {
+    font: inherit; font-weight: 700; font-size: 1.05rem; height: 52px; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 14px;
+    background: linear-gradient(120deg, var(--blue), var(--purple)); color: #fff; cursor: pointer;
+    box-shadow: 0 6px 22px rgba(90, 60, 220, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+  .go:hover { filter: brightness(1.12); }
+  .error { margin: 0; color: var(--danger); font-weight: 600; }
+
+  /* ---------- map ---------- */
+  #mapPanel {
+    grid-area: map; position: sticky; top: 16px; padding: 14px;
+    background: #080b26; border: 1px solid #232a63; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+  .tab {
+    font: inherit; font-weight: 600; padding: 7px 16px; border-radius: 999px; border: 1px solid #2c3585;
+    background: #10154a; color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+  }
+  .tab:hover { background: #1a2162; }
+  .tab[aria-pressed="true"] { background: linear-gradient(120deg, var(--blue), var(--purple)); border-color: rgba(255, 255, 255, 0.35); color: #fff; }
+  .tab .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--route); display: none; }
+  .tab.on-route .dot { display: inline-block; }
+  #map { width: 100%; height: auto; display: block; border-radius: 12px; background: #050718; }
+
+  .corr { fill: none; stroke: var(--corridor); stroke-width: 24; stroke-linecap: round; stroke-linejoin: round; }
+  .stub { stroke: var(--corridor); stroke-width: 10; stroke-linecap: round; }
+    .room { fill: #0e1340; stroke: #4a58b0; stroke-width: 1.3; }
+  .room.from { fill: #1b3a9a; stroke: #7fa4ff; stroke-width: 2.5; }
+  .room.to { fill: #4a1f9e; stroke: #b892ff; stroke-width: 2.5; }
+  .rlabel { font: 600 12.5px var(--font); fill: #e6ebff; text-anchor: middle; dominant-baseline: central; }
+  .rlabel.big { font-weight: 700; fill: #fff; }
+  .wc rect { fill: #0c1038; stroke: #313a8a; stroke-width: 1; }
+  .wc text, .entry text { font: 500 10px var(--font); fill: var(--muted); text-anchor: middle; }
+  .entry polygon { fill: var(--blue-soft); }
+  .entry text { fill: var(--blue-soft); font-weight: 600; }
+  .stairs rect { fill: #151b55; stroke: #7f90f0; stroke-width: 1.5; }
+  .stairs path { fill: none; stroke: #b7c5ff; stroke-width: 2; stroke-linejoin: round; }
+  .stairs.used rect { fill: #33207a; stroke: var(--route); stroke-width: 2.5; }
+  .stairs.used path { stroke: var(--route); }
+  .casing { fill: none; stroke: #050718; stroke-width: 12; stroke-linecap: round; stroke-linejoin: round; }
+  .route {
+    fill: none; stroke: var(--route); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1s ease-out forwards;
+  }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  .pin-start { fill: #3b82f6; stroke: #fff; stroke-width: 3; }
+  .pin-end { fill: #a855f7; stroke: #fff; stroke-width: 3; }
+  .pin-dot { fill: #fff; }
+  .pin-text { font: 700 11px var(--font); text-anchor: middle; paint-order: stroke; stroke: #050718; stroke-width: 3.5px; }
+
+  /* ---------- directions ---------- */
+  #result { grid-area: steps; }
+  .route-title { margin: 0; font-size: 1.6rem; font-weight: 700; letter-spacing: 0.03em; }
+  .route-title .from { color: var(--blue-soft); }
+  .route-title .to { color: var(--purple-soft); }
+  .route-title .join { font-weight: 500; font-size: 1.05rem; color: var(--muted); letter-spacing: 0; padding: 0 8px; }
+  .meta { margin: 2px 0 14px; color: var(--muted); }
+  .floor-group + .floor-group { margin-top: 16px; }
+  .floor-head {
+    font: inherit; font-weight: 700; font-size: 0.95rem; background: var(--glass-strong); color: var(--ink);
+    border: 1px solid var(--glass-line); border-radius: 999px; padding: 5px 14px; cursor: pointer;
+  }
+  .floor-head:hover { background: rgba(255, 255, 255, 0.22); }
+  ol.steps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+  ol.steps li { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: start; }
+  .glyph {
+    width: 44px; height: 44px; border-radius: 12px; color: #fff; display: grid; place-items: center;
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.85), rgba(99, 102, 241, 0.85));
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  }
+  .glyph.end { background: linear-gradient(135deg, rgba(139, 92, 246, 0.95), rgba(192, 80, 255, 0.85)); }
+  .glyph svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .step-title { font-weight: 700; font-size: 1.05rem; }
+  .step-detail { color: var(--muted); font-size: 0.93rem; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .route { animation: none; stroke-dashoffset: 0; }
+  }
+  @media (max-width: 900px) {
+    .app { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "form" "map" "steps"; padding: 14px; }
+    #mapPanel { position: static; }
+    h1 { font-size: 1.7rem; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Class route finder</h1>
+  </header>
+
+  <form id="routeForm" class="panel" autocomplete="off" novalidate>
+    <label>Your class
+      <input id="from" list="rooms" placeholder="e.g. A312" autocapitalize="characters" spellcheck="false" maxlength="6">
+    </label>
+    <div class="swap-row">
+      <button type="button" id="swap" aria-label="Swap the two class numbers">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4"/></svg>
+      </button>
+    </div>
+    <label>Class to reach
+      <input id="to" list="rooms" placeholder="e.g. B105" autocapitalize="characters" spellcheck="false" maxlength="6">
+    </label>
+    <p id="error" class="error" role="alert" hidden></p>
+    <button type="submit" class="go">Find shortest path</button>
+    <datalist id="rooms"></datalist>
+  </form>
+
+  <section id="mapPanel" class="panel" aria-label="Floor map">
+    <div class="tabs" id="tabs" role="group" aria-label="Choose a floor"></div>
+    <svg id="map" viewBox="50 30 990 730" role="img" aria-label="Floor map"></svg>
+  </section>
+
+  <section id="result" class="panel" aria-live="polite" hidden></section>
+</div>
+
+<script>
+'use strict';
+
+/* =====================================================================
+   PART 1 - THE BUILDING (data)
+   Everything below was read off the 3rd floor plan. All four floors share
+   the same outline, so one layout is reused for every floor.
+   Coordinates are in the pixel space of the floor-plan photo.
+   ===================================================================== */
+// <CORE>
+const FLOORS = [
+  { level: 0, name: 'ground floor', short: 'Ground', prefix: '0' },
+  { level: 1, name: '1st floor',    short: '1st',    prefix: '1' },
+  { level: 2, name: '2nd floor',    short: '2nd',    prefix: '2' },
+  { level: 3, name: '3rd floor',    short: '3rd',    prefix: '3' },
+];
+
+// Room numbers are BLOCK + floor digit + two digits, e.g. A312 = block A, floor 3, room 12.
+// ASSUMPTION: the ground floor uses 0 (A012). If it uses another scheme, change `prefix` above.
+// The room list below is written with 3rd-floor names. If a floor is missing some rooms,
+// list the missing ones by their 3rd-floor name, e.g. { 0: ['A318', 'B322'] }.
+const MISSING_ROOMS = { 0: [], 1: [], 2: [], 3: [] };
+
+const STAIR_COST = 60;          // extra "distance" for climbing one floor of stairs
+
+// Corridor junctions and door points: name -> [x, y]
+const CORRIDOR_POINTS = {
+  // Block A ring
+  aTL: [177, 137], a306: [221, 137], a307: [283, 137], a309: [345, 137], aTR: [386, 137],
+  a311: [386, 215], a312: [386, 258], a313: [386, 285], aMid: [386, 324], aBR: [386, 392],
+  a314: [386, 425], a315: [386, 467],
+  aBL: [177, 392], a318: [263, 392], a317: [275, 392], a316: [306, 392], aSBR: [350, 392],
+  a305: [177, 160], aSTL: [177, 180], a304: [177, 232], a303: [177, 262], a302: [177, 290],
+  aSBL: [177, 345], a301: [177, 362],
+  // link between the blocks
+  mL: [425, 324], m1: [488, 324], m2: [538, 324], mR: [600, 324],
+  // Block B ring
+  b311: [641, 272], bMid: [641, 324], bIn: [641, 395], b316: [641, 426],
+  b317: [641, 468], b318: [641, 530], bBL: [641, 667],
+  b309: [680, 324], b307: [742, 324], b306: [804, 324], bTR: [852, 324],
+  b310: [680, 395], b308: [742, 395], bSTR: [815, 395], bIR: [852, 395],
+  b305: [852, 428], b304: [852, 498], b303: [852, 530], b302: [852, 560], bSBR: [852, 612],
+  b301: [852, 632], bBR: [852, 667],
+  b319: [684, 667], b320: [719, 667], b321: [747, 667], b322: [759, 667],
+};
+
+// Walkable corridors, as chains of consecutive points.
+const CORRIDOR_PATHS = [
+  ['aTL', 'a306', 'a307', 'a309', 'aTR'],
+  ['aTR', 'a311', 'a312', 'a313', 'aMid', 'aBR', 'a314', 'a315'],
+  ['aBL', 'a318', 'a317', 'a316', 'aSBR', 'aBR'],
+  ['aTL', 'a305', 'aSTL', 'a304', 'a303', 'a302', 'aSBL', 'a301', 'aBL'],
+  ['aMid', 'mL', 'm1', 'm2', 'mR', 'bMid'],
+  ['b311', 'bMid', 'bIn', 'b316', 'b317', 'b318', 'bBL'],
+  ['bMid', 'b309', 'b307', 'b306', 'bTR'],
+  ['bIn', 'b310', 'b308', 'bSTR', 'bIR'],
+  ['bTR', 'bIR', 'b305', 'b304', 'b303', 'b302', 'bSBR', 'b301', 'bBR'],
+  ['bBL', 'b319', 'b320', 'b321', 'b322', 'bBR'],
+];
+
+// [3rd-floor name, x, y, width, height, corridor point the door opens onto]
+const ROOMS = [
+  ['A306', 192, 90, 58, 37, 'a306'], ['A307', 254, 90, 58, 37, 'a307'], ['A309', 316, 90, 58, 37, 'a309'],
+  ['A308', 254, 148, 58, 38, 'a307'], ['A310', 316, 148, 58, 38, 'a309'],
+  ['A305', 106, 140, 64, 42, 'a305'], ['A304', 77, 201, 90, 57, 'a304'], ['A302', 77, 258, 90, 62, 'a302'],
+  ['A303', 187, 222, 62, 78, 'a303'], ['A312', 309, 224, 66, 80, 'a312'], ['A301', 95, 337, 66, 42, 'a301'],
+  ['A317', 246, 343, 58, 38, 'a317'], ['A318', 242, 400, 42, 62, 'a318'], ['A316', 285, 400, 42, 62, 'a316'],
+  ['A314', 395, 405, 60, 40, 'a314'], ['A315', 395, 446, 60, 42, 'a315'],
+  ['A311', 393, 187, 42, 56, 'a311'], ['A313', 393, 245, 42, 56, 'a313'],
+  ['B314', 455, 225, 58, 84, 'm1'], ['B312', 514, 225, 60, 84, 'm2'],
+  ['B315', 473, 334, 40, 54, 'm1'], ['B313', 513, 334, 40, 54, 'm2'],
+  ['B311', 588, 245, 44, 56, 'b311'], ['B316', 565, 405, 62, 42, 'b316'], ['B317', 565, 447, 62, 42, 'b317'],
+  ['B309', 651, 343, 58, 44, 'b309'], ['B307', 712, 343, 60, 44, 'b307'], ['B306', 775, 343, 58, 44, 'b306'],
+  ['B310', 651, 403, 58, 40, 'b310'], ['B308', 712, 403, 60, 40, 'b308'],
+  ['B305', 858, 405, 70, 46, 'b305'], ['B304', 862, 470, 82, 56, 'b304'], ['B302', 862, 528, 82, 62, 'b302'],
+  ['B318', 651, 488, 66, 84, 'b318'], ['B303', 776, 488, 66, 84, 'b303'],
+  ['B319', 653, 610, 62, 45, 'b319'], ['B321', 717, 610, 60, 45, 'b321'], ['B301', 868, 610, 70, 45, 'b301'],
+  ['B320', 700, 678, 38, 66, 'b320'], ['B322', 740, 678, 38, 66, 'b322'],
+];
+
+// [id, name, x, y, corridor point it opens onto]. Same position on every floor.
+const STAIRS = [
+  ['sAtl', 'the Block A stairs (top left)',     217, 172, 'aSTL'],
+  ['sAbl', 'the Block A stairs (bottom left)',  207, 350, 'aSBL'],
+  ['sAbr', 'the Block A stairs (bottom right)', 350, 360, 'aSBR'],
+  ['sML',  'the middle stairs (left)',          420, 345, 'mL'],
+  ['sMR',  'the middle stairs (right)',         603, 345, 'mR'],
+  ['sBtr', 'the Block B stairs (top right)',    813, 428, 'bSTR'],
+  ['sBbr', 'the Block B stairs (bottom right)', 820, 622, 'bSBR'],
+];
+
+/* =====================================================================
+   PART 2 - TURN THE BUILDING INTO A GRAPH
+   node = a room, a corridor junction, or a staircase (one copy per floor)
+   edge = a walkable link, weighted by its length
+   ===================================================================== */
+const graph = { nodes: {}, adj: {} };
+const roomIndex = {};   // "A312" -> node id
+
+function addNode(id, props) { graph.nodes[id] = props; graph.adj[id] = []; }
+function addEdge(a, b, w) { graph.adj[a].push({ to: b, w }); graph.adj[b].push({ to: a, w }); }
+const dist2d = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+
+FLOORS.forEach(({ level, prefix }) => {
+  for (const [name, [x, y]] of Object.entries(CORRIDOR_POINTS)) {
+    addNode(`${level}:${name}`, { type: 'corridor', floor: level, x, y, rooms: [] });
+  }
+  for (const chain of CORRIDOR_PATHS) {
+    for (let i = 0; i < chain.length - 1; i++) {
+      const a = `${level}:${chain[i]}`, b = `${level}:${chain[i + 1]}`;
+      addEdge(a, b, dist2d(graph.nodes[a], graph.nodes[b]));
+    }
+  }
+  for (const [tpl, x, y, w, h, door] of ROOMS) {
+    if (MISSING_ROOMS[level].includes(tpl)) continue;
+    const label = tpl[0] + prefix + tpl.slice(2);
+    const id = `${level}:${label}`;
+    addNode(id, { type: 'room', floor: level, x: x + w / 2, y: y + h / 2, label, rect: [x, y, w, h], tpl, door });
+    const doorId = `${level}:${door}`;
+    addEdge(id, doorId, Math.max(10, dist2d(graph.nodes[id], graph.nodes[doorId])));
+    graph.nodes[doorId].rooms.push(label);
+    roomIndex[label] = id;
+  }
+  for (const [key, name, x, y, at] of STAIRS) {
+    const id = `${level}:${key}`;
+    addNode(id, { type: 'stair', floor: level, x, y, key, name });
+    addEdge(id, `${level}:${at}`, Math.max(10, dist2d(graph.nodes[id], graph.nodes[`${level}:${at}`])));
+  }
+});
+// The same staircase on neighbouring floors is joined by a stairs edge.
+for (const [key] of STAIRS) {
+  for (let l = 0; l < FLOORS.length - 1; l++) addEdge(`${l}:${key}`, `${l + 1}:${key}`, STAIR_COST);
+}
+
+/* =====================================================================
+   PART 3 - DIJKSTRA'S ALGORITHM
+   Keep a best-known distance to every node. Repeatedly settle the closest
+   unsettled node and see if going through it shortens the way to its
+   neighbours. Stop when the destination is settled.
+   ===================================================================== */
+function dijkstra(startId, endId) {
+  const dist = {}, prev = {}, settled = new Set();
+  for (const id in graph.nodes) dist[id] = Infinity;
+  dist[startId] = 0;
+
+  while (true) {
+    let u = null, best = Infinity;
+    for (const id in dist) {
+      if (!settled.has(id) && dist[id] < best) { best = dist[id]; u = id; }
+    }
+    if (u === null || u === endId) break;
+    settled.add(u);
+    for (const { to, w } of graph.adj[u]) {
+      const alt = dist[u] + w;
+      if (alt < dist[to]) { dist[to] = alt; prev[to] = u; }
+    }
+  }
+  if (dist[endId] === Infinity) return null;
+
+  const path = [];
+  for (let at = endId; at !== undefined; at = prev[at]) path.push(at);
+  return { path: path.reverse(), cost: dist[endId] };
+}
+
+/* =====================================================================
+   PART 4 - TURN THE PATH INTO "go left, then right" DIRECTIONS
+   For each step we compare the direction we were walking with the direction
+   of the next edge. The sign of the cross product tells left from right.
+   ===================================================================== */
+const TURN_THRESHOLD = 30; // degrees; smaller bends count as "straight"
+// Positive angle = right turn (screen y axis points down).
+function angleBetween(a, b) {
+  const cross = a[0] * b[1] - a[1] * b[0];
+  const dot = a[0] * b[0] + a[1] * b[1];
+  return Math.atan2(cross, dot) * 180 / Math.PI;
+}
+
+function buildSteps(path) {
+  const N = graph.nodes;
+  const src = N[path[0]], dst = N[path[path.length - 1]];
+  const steps = [];
+  let heading = null, seg = null;
+
+  const flush = () => {
+    if (!seg) return;
+    const verb = seg.turn === 'left' ? 'Turn left' : seg.turn === 'right' ? 'Turn right' : 'Go straight';
+    const detail = seg.passing.length
+      ? `Walk past ${seg.passing.slice(0, 5).join(', ')}.`
+      : 'Follow the corridor.';
+    steps.push({ floor: seg.floor, icon: seg.turn, title: verb, detail });
+    seg = null;
+  };
+
+  for (let k = 0; k < path.length - 1; k++) {
+    const a = N[path[k]], b = N[path[k + 1]];
+    const v = [b.x - a.x, b.y - a.y];
+    const len = Math.hypot(v[0], v[1]);
+
+    if (k === 0) {                                   // leave the start room
+      steps.push({ floor: a.floor, icon: 'start', title: `Leave ${a.label}`, detail: 'Step out into the corridor.' });
+      heading = v;
+      continue;
+    }
+    if (a.type === 'stair' && heading === null) {    // just came off the stairs
+      steps.push({ floor: a.floor, icon: 'start', title: 'Come out of the stairs', detail: `You are now on the ${FLOORS[a.floor].name}.` });
+      heading = v;
+      continue;
+    }
+    if (b.type === 'room') {                         // last edge: into the destination room
+      flush();
+      const ang = angleBetween(heading, v);
+      const side = Math.abs(ang) < TURN_THRESHOLD
+        ? (k === 1 ? 'straight across the corridor' : 'straight ahead')
+        : (ang > 0 ? 'on your right' : 'on your left');
+      steps.push({ floor: b.floor, icon: 'end', title: `${b.label} is ${side}`, detail: 'You have arrived.' });
+      break;
+    }
+    if (b.type === 'stair') {                        // walk to a staircase, possibly climbing several floors
+      flush();
+      let j = k + 1;
+      while (j + 1 < path.length && N[path[j + 1]].type === 'stair') j++;
+      const endFloor = N[path[j]].floor;
+      const up = endFloor > a.floor;
+      const ang = angleBetween(heading, v);
+      const side = Math.abs(ang) < TURN_THRESHOLD ? 'straight ahead' : ang > 0 ? 'on your right' : 'on your left';
+      const flights = Math.abs(endFloor - a.floor);
+      steps.push({
+        floor: a.floor, icon: up ? 'up' : 'down',
+        title: `Take ${b.name} ${up ? 'up' : 'down'} to the ${FLOORS[endFloor].name}`,
+        detail: `The staircase is ${side}${flights > 1 ? `. ${up ? 'Go up' : 'Go down'} ${flights} floors.` : '.'}`,
+      });
+      heading = null;
+      k = j - 1;                                     // resume at the top/bottom of the stairs
+      continue;
+    }
+
+    // ordinary corridor edge
+    let turn = 'straight';
+    const ang = angleBetween(heading, v);
+    if (Math.abs(ang) >= TURN_THRESHOLD) turn = ang > 0 ? 'right' : 'left';
+    if (!seg || turn !== 'straight') { flush(); seg = { floor: a.floor, turn, dist: 0, passing: [] }; }
+    seg.dist += len;
+    for (const r of b.rooms || []) {
+      if (r !== src.label && r !== dst.label && !seg.passing.includes(r)) seg.passing.push(r);
+    }
+    heading = v;
+  }
+  return steps;
+}
+
+function planRoute(fromLabel, toLabel) {
+  const res = dijkstra(roomIndex[fromLabel], roomIndex[toLabel]);
+  if (!res) return null;
+  return { ...res, steps: buildSteps(res.path) };
+}
+// </CORE>
+
+/* =====================================================================
+   PART 5 - THE PAGE
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const svg = $('map');
+let activeFloor = 3;
+let current = null;   // { from, to, plan }
+
+const ICONS = {
+  left:     '<path d="M17 21V11a4 4 0 0 0-4-4H6M9.5 3.5 6 7l3.5 3.5"/>',
+  right:    '<path d="M7 21V11a4 4 0 0 1 4-4h7M14.5 3.5 18 7l-3.5 3.5"/>',
+  straight: '<path d="M12 21V4M6.5 9.5 12 4l5.5 5.5"/>',
+  up:       '<path d="M3 21h5v-5h5v-5h5V6M14.5 9.5 18 6l3.5 3.5"/>',
+  down:     '<path d="M3 3h5v5h5v5h5v5M14.5 14.5 18 18l3.5-3.5"/>',
+  start:    '<circle cx="12" cy="12" r="5"/>',
+  end:      '<path d="M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/>',
+};
+
+// ----- inputs -----
+const roomList = $('rooms');
+Object.keys(roomIndex).sort().forEach(label => {
+  const o = document.createElement('option');
+  o.value = label;
+  roomList.appendChild(o);
+});
+const normalise = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+function showError(msg) {
+  const el = $('error');
+  el.textContent = msg;
+  el.hidden = !msg;
+}
+
+// ----- floor tabs -----
+FLOORS.forEach(f => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'tab';
+  b.dataset.level = f.level;
+  b.innerHTML = `${f.short}<span class="dot" aria-hidden="true"></span>`;
+  b.addEventListener('click', () => showFloor(f.level));
+  $('tabs').appendChild(b);
+});
+
+function routeFloors() {
+  const set = new Set();
+  if (!current) return set;
+  const p = current.plan.path;
+  set.add(graph.nodes[p[0]].floor);
+  set.add(graph.nodes[p[p.length - 1]].floor);
+  FLOORS.forEach(f => { if (routeRuns(f.level).length) set.add(f.level); });
+  return set;
+}
+
+function showFloor(level) {
+  activeFloor = level;
+  const onRoute = routeFloors();
+  document.querySelectorAll('.tab').forEach(t => {
+    const l = Number(t.dataset.level);
+    t.setAttribute('aria-pressed', String(l === level));
+    t.classList.toggle('on-route', onRoute.has(l));
+  });
+  drawMap();
+}
+
+// ----- map drawing -----
+function routeRuns(level) {
+  if (!current) return [];
+  const runs = [];
+  let run = [];
+  for (const id of current.plan.path) {
+    const n = graph.nodes[id];
+    if (n.floor === level) run.push(n);
+    else if (run.length) { runs.push(run); run = []; }
+  }
+  if (run.length) runs.push(run);
+  return runs.filter(r => r.length > 1);
+}
+
+const WC = [[148, 62, 'Ladies'], [428, 62, 'Gents'], [188, 478, 'Gents'], [676, 218, 'Ladies'], [890, 318, 'Gents'], [985, 612, 'Ladies']];
+
+function drawMap() {
+  const level = activeFloor;
+  const prefix = FLOORS[level].prefix;
+  const src = current && graph.nodes[current.plan.path[0]];
+  const dst = current && graph.nodes[current.plan.path[current.plan.path.length - 1]];
+  const usedStairs = new Set();
+  if (current) current.plan.path.forEach(id => { const n = graph.nodes[id]; if (n.type === 'stair' && n.floor === level) usedStairs.add(n.key); });
+
+  let s = '';
+  // corridors
+  for (const chain of CORRIDOR_PATHS) {
+    s += `<path class="corr" d="M${chain.map(n => CORRIDOR_POINTS[n].join(' ')).join(' L')}"/>`;
+  }
+  // door stubs
+  for (const [tpl, x, y, w, h, door] of ROOMS) {
+    if (MISSING_ROOMS[level].includes(tpl)) continue;
+    const [dx, dy] = CORRIDOR_POINTS[door];
+    s += `<line class="stub" x1="${x + w / 2}" y1="${y + h / 2}" x2="${dx}" y2="${dy}"/>`;
+  }
+  // toilets and entries (decoration only)
+  for (const [x, y, t] of WC) {
+    s += `<g class="wc"><rect x="${x - 17}" y="${y - 14}" width="34" height="28" rx="4"/><text x="${x}" y="${y - 1}">WC</text><text x="${x}" y="${y + 9}">${t}</text></g>`;
+  }
+  s += `<g class="entry"><polygon points="376,470 386,488 366,488"/><text x="376" y="506">Entry from C block</text></g>`;
+  s += `<g class="entry"><polygon points="632,530 632,550 616,540"/><text x="590" y="566">Entry from C block</text></g>`;
+  // rooms (the start and destination labels are drawn last so the route never covers them)
+  let topLabels = '';
+  for (const [tpl, x, y, w, h] of ROOMS) {
+    if (MISSING_ROOMS[level].includes(tpl)) continue;
+    const label = tpl[0] + prefix + tpl.slice(2);
+    const cls = src && src.label === label ? ' from' : dst && dst.label === label ? ' to' : '';
+    const special = cls !== '';
+    s += `<rect class="room${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="3"/>`;
+    const text = `<text class="rlabel${special ? ' big' : ''}" x="${x + w / 2}" y="${y + h / 2 + (special ? 13 : 0)}">${label}</text>`;
+    if (special) topLabels += text; else s += text;
+  }
+  // stairs
+  for (const [key, , x, y] of STAIRS) {
+    s += `<g class="stairs${usedStairs.has(key) ? ' used' : ''}" transform="translate(${x} ${y})"><rect x="-14" y="-14" width="28" height="28" rx="4"/><path d="M-8 8h5v-5h5v-5h5v-5"/></g>`;
+  }
+  // route
+  for (const run of routeRuns(level)) {
+    const pts = run.map(n => `${n.x},${n.y}`).join(' ');
+    s += `<polyline class="casing" points="${pts}"/><polyline class="route" pathLength="1" points="${pts}"/>`;
+  }
+  s += topLabels;
+  // start / destination pins
+  if (src && src.floor === level) s += `<circle class="pin-start" cx="${src.x}" cy="${src.y - 8}" r="9"/><circle class="pin-dot" cx="${src.x}" cy="${src.y - 8}" r="3"/><text class="pin-text" x="${src.x}" y="${src.y - 24}" fill="#8fbaff">Start</text>`;
+  if (dst && dst.floor === level) s += `<circle class="pin-end" cx="${dst.x}" cy="${dst.y - 8}" r="9"/><circle class="pin-dot" cx="${dst.x}" cy="${dst.y - 8}" r="3"/><text class="pin-text" x="${dst.x}" y="${dst.y - 24}" fill="#d8b4fe">End</text>`;
+
+  svg.innerHTML = s;
+  svg.setAttribute('aria-label', `Map of the ${FLOORS[level].name}`);
+}
+
+// ----- directions panel -----
+function iconSvg(name) {
+  return `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ICONS.start}</svg>`;
+}
+
+function renderResult() {
+  const { from, to, plan } = current;
+  const fa = graph.nodes[plan.path[0]].floor;
+  const fb = graph.nodes[plan.path[plan.path.length - 1]].floor;
+  const where = fa === fb
+    ? `Same floor (${FLOORS[fa].name})`
+    : `${FLOORS[fa].name[0].toUpperCase() + FLOORS[fa].name.slice(1)} to ${FLOORS[fb].name}`;
+  let html = `<p class="route-title"><span class="from">${from}</span><span class="join">to</span><span class="to">${to}</span></p>`;
+  const flights = Math.abs(fa - fb);
+  html += `<p class="meta">${where}${flights ? `, ${flights} floor${flights > 1 ? 's' : ''} of stairs` : ''}.</p>`;
+
+  let lastFloor = null;
+  plan.steps.forEach((st, i) => {
+    if (st.floor !== lastFloor) {
+      if (lastFloor !== null) html += '</ol></div>';
+      html += `<div class="floor-group"><button type="button" class="floor-head" data-level="${st.floor}">On the ${FLOORS[st.floor].name}</button><ol class="steps">`;
+      lastFloor = st.floor;
+    }
+    html += `<li><span class="glyph${st.icon === 'end' ? ' end' : ''}">${iconSvg(st.icon)}</span><div><div class="step-title">${st.title}</div><div class="step-detail">${st.detail}</div></div></li>`;
+  });
+  html += '</ol></div>';
+  $('result').innerHTML = html;
+  $('result').hidden = false;
+  $('result').querySelectorAll('.floor-head').forEach(b => b.addEventListener('click', () => showFloor(Number(b.dataset.level))));
+}
+
+// ----- events -----
+$('routeForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const rawFrom = $('from').value, rawTo = $('to').value;
+  const from = normalise(rawFrom), to = normalise(rawTo);
+
+  if (!from || !to) return showError('Enter both class numbers.');
+  const bad = [[rawFrom, from], [rawTo, to]].find(([, n]) => !roomIndex[n]);
+  if (bad) return showError(`"${bad[0].trim()}" is not a valid class number.`);
+  if (from === to) return showError(`You are already in ${from}. Pick a different destination.`);
+
+  showError('');
+  $('from').value = from;
+  $('to').value = to;
+  const plan = planRoute(from, to);
+  if (!plan) return showError('No walkable route found between those two classes.');
+  current = { from, to, plan };
+  renderResult();
+  showFloor(graph.nodes[plan.path[0]].floor);
+});
+
+$('swap').addEventListener('click', () => {
+  const a = $('from').value;
+  $('from').value = $('to').value;
+  $('to').value = a;
+});
+
+showFloor(activeFloor);
+</script>
+</body>
+</html>
